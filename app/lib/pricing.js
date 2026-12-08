@@ -7,6 +7,12 @@ export const STREAK_REWARD_DAYS = 30         // reward every N consecutive deliv
 export const STREAK_REWARD_AMOUNT = 39       // Rs. credited per streak milestone (one 500ml)
 export const MAX_ORDER_QUANTITY = 20
 
+// Trial price per unit per day: always the product's current price from the
+// products table, so trials follow price changes automatically.
+export function getTrialUnitPrice(product) {
+  return Number(product.price)
+}
+
 // ── Pricing calculations ──────────────────────────────────────────────────────
 
 /**

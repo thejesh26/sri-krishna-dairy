@@ -8,11 +8,8 @@ import { useToast } from '../components/ToastContext'
 import { SkeletonProductCard } from '../components/Skeleton'
 import Footer from '../components/Footer'
 
-// Trial pricing — server-side caps mirror these in orders/create/route.js
-const TRIAL_PRICES = { '1L': 60, '500ml': 35 }
-function getTrialUnitPrice(product) {
-  return TRIAL_PRICES[product.size] ?? Math.round(product.price * 0.92)
-}
+// Trial price = current product price; the server computes the same (lib/pricing.js).
+import { getTrialUnitPrice } from '../lib/pricing'
 
 function addDaysIST(dateStr, days) {
   const d = new Date(dateStr + 'T00:00:00+05:30')
@@ -127,7 +124,6 @@ export default function Order() {
     selectedItems.map(p => ({
       product_id: p.id,
       quantity: quantities[p.id],
-      trial_unit_price: getTrialUnitPrice(p),
     }))
 
   const handleCODOrWallet = async (method) => {

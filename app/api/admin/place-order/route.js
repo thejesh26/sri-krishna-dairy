@@ -3,7 +3,7 @@ import { supabaseAdmin } from '../../../lib/db'
 import { requireAdmin } from '../../../lib/auth'
 import { notifyOrderPlaced } from '../../../lib/whatsapp'
 
-const TRIAL_PRICE_CAPS = { '1L': 60, '500ml': 35 }
+import { getTrialUnitPrice } from '../../../lib/pricing'
 
 function addDaysIST(dateStr, days) {
   const d = new Date(dateStr + 'T00:00:00+05:30')
@@ -33,7 +33,7 @@ export async function POST(request) {
 
     if (is_trial) {
       // Insert 3 rows for 3-day trial
-      const unitPrice = TRIAL_PRICE_CAPS[product.size] ?? Math.round(product.price * 0.92)
+      const unitPrice = getTrialUnitPrice(product)
       const linePrice = Math.round(unitPrice * qty)
       const deliveryDates = [delivery_date, addDaysIST(delivery_date, 1), addDaysIST(delivery_date, 2)]
 

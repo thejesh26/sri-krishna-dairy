@@ -1,5 +1,6 @@
 import crypto from 'crypto'
 import { NextResponse } from 'next/server'
+import { getTrialUnitPrice } from '../../../lib/pricing'
 import { supabaseAdmin } from '../../../lib/db'
 import { requireAuth } from '../../../lib/auth'
 import { sendOrderConfirmationEmail } from '../../../lib/email'
@@ -9,8 +10,6 @@ const VALID_DELIVERY_SLOTS = ['morning', 'evening']
 const VALID_DELIVERY_MODES = ['keep_bottle', 'direct']
 const VALID_PAYMENT_METHODS = ['COD', 'wallet', 'razorpay']
 
-// Trial price caps — server-side validation; client must not exceed these
-const TRIAL_PRICE_CAPS = { '1L': 60, '500ml': 35 }
 
 // Mirror of DISCOUNT_CODES in validate-discount/route.js — single source of truth
 const DISCOUNT_CODES = {
@@ -82,8 +81,7 @@ export async function POST(request) {
       if (!Number.isInteger(qty) || qty < 1 || qty > 20) {
         return NextResponse.json({ error: 'Quantity must be between 1 and 20.' }, { status: 400 })
       }
-      const trialUnitPrice = item.trial_unit_price != null ? parseFloat(item.trial_unit_price) : null
-      validatedItems.push({ product_id: item.product_id, quantity: qty, trialUnitPrice })
+      validatedItems.push({ product_id: item.product_id, quantity: qty })
     }
 
     if (!delivery_date || !/^\d{4}-\d{2}-\d{2}$/.test(delivery_date)) {
@@ -157,15 +155,11 @@ export async function POST(request) {
     }
     const productMap = Object.fromEntries(fetchedProducts.map(p => [p.id, p]))
 
-    // ── 6. Validate trial price caps and compute per-item prices ─────────────
+    // ── 6. Compute per-item prices from the current product price (never the client) ─
     const itemsWithPrice = []
     for (const item of validatedItems) {
       const product = productMap[item.product_id]
-      const cap = TRIAL_PRICE_CAPS[product.size]
-      let unitPrice = item.trialUnitPrice ?? cap ?? product.price
-      if (cap && unitPrice > cap) {
-        return NextResponse.json({ error: 'Invalid trial price.' }, { status: 400 })
-      }
+      const unitPrice = getTrialUnitPrice(product)
       const linePrice = Math.round(unitPrice * item.quantity)
       itemsWithPrice.push({ product_id: item.product_id, quantity: item.quantity, product, unitPrice, linePrice })
     }
