@@ -14,7 +14,7 @@ export async function GET(request) {
   return withCronLog('check-missed-deliveries', runCheckMissedDeliveries)
 }
 
-// Same day-of-cycle eligibility check used by snapshot-today-deliveries — keep these in sync.
+// Same day-of-cycle eligibility check used by delivery/today — keep these in sync.
 function isDeliveryDay(sub, dateStr) {
   const freq = sub.delivery_frequency || 'daily'
   if (freq === 'daily') return true

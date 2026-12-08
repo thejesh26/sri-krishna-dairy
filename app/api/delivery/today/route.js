@@ -2,7 +2,6 @@ import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '../../../lib/db'
 import { requireDelivery } from '../../../lib/auth'
 import { getISTDate, getScheduledQuantity } from '../../../lib/pricing'
-import { notifyAdmin } from '../../../lib/whatsapp'
 
 const PROFILE_FIELDS = 'full_name, phone, apartment_name, flat_number, area, landmark, pincode'
 
@@ -17,8 +16,7 @@ function isDeliveryDay(sub, today) {
   return true
 }
 
-// Live-computed fallback — only used when today's snapshot is missing (e.g. the 5:30 AM
-// cron hasn't run yet or failed). Matches the filter the snapshot cron itself applies.
+// Today's subscription deliveries, computed live from the subscriptions table.
 async function loadSubscriptionsLive(today) {
   const { data: allSubs } = await supabaseAdmin
     .from('subscriptions')
@@ -65,46 +63,8 @@ export async function GET(request) {
   }
   const { data: orders } = await ordersQuery
 
-  // Subscriptions: read today's frozen snapshot (written by the 5:30 AM cron) instead of
-  // recomputing live — a pause/edit made after the snapshot must not change what's already
-  // shown as scheduled for today. Falls back to the live computation if the snapshot is
-  // missing, so a failed cron degrades gracefully instead of showing an empty list.
-  const { data: snapshotRows } = await supabaseAdmin
-    .from('subscription_deliveries')
-    .select(`*, subscriptions(*, products(*), profiles(${PROFILE_FIELDS}))`)
-    .eq('delivery_date', today)
-
-  let subscriptions
-  let snapshotMissing = false
-
-  // Row count alone isn't a reliable signal: normal delivery confirmations write to this
-  // table regardless of whether the cron ran, so a handful of confirmed rows can exist
-  // even on a day the cron never fired — checking length would silently treat that
-  // partial set as "the snapshot", undercounting today without ever showing the warning.
-  // A quantity_source of 'snapshot' only ever gets written by the cron itself, so its
-  // presence is proof the cron actually ran (and therefore that every eligible
-  // subscription got a row, not just the ones an agent happened to confirm first).
-  const cronRanToday = (snapshotRows || []).some(row => row.quantity_source === 'snapshot')
-
-  if (cronRanToday) {
-    subscriptions = snapshotRows
-      .filter(row => row.subscriptions)
-      .map(row => ({
-        ...row.subscriptions,
-        id: row.subscription_id,
-        quantity: row.quantity,
-        delivery_status: row.status,
-      }))
-      .sort((a, b) => (a.delivery_slot || '').localeCompare(b.delivery_slot || ''))
-  } else {
-    snapshotMissing = true
-    console.error(`[delivery/today] snapshot missing for ${today} — falling back to live computation`)
-    subscriptions = await loadSubscriptionsLive(today)
-    notifyAdmin(
-      "Today's Delivery Snapshot Missing",
-      `⚠️ No subscription_deliveries snapshot found for ${today}. The 5:30 AM snapshot cron may not have run. Showing live-computed numbers instead — these can still drift during the day.`
-    ).catch(() => {})
-  }
+  // Subscriptions: computed live from the subscriptions table.
+  let subscriptions = await loadSubscriptionsLive(today)
 
   if (!isAdmin) {
     subscriptions = subscriptions.filter(sub => !sub.assigned_to || sub.assigned_to === user.id)
@@ -122,7 +82,7 @@ export async function GET(request) {
   if (!isAdmin) {
     const userIds = [...new Set(subscriptions.map(s => s.user_id))]
     if (userIds.length === 0) {
-      return NextResponse.json({ orders: orders || [], subscriptions, addonOrders: [], snapshot_missing: snapshotMissing })
+      return NextResponse.json({ orders: orders || [], subscriptions, addonOrders: [] })
     }
     addonQuery = addonQuery.in('user_id', userIds)
   }
@@ -133,6 +93,5 @@ export async function GET(request) {
     orders: orders || [],
     subscriptions,
     addonOrders: addonOrders || [],
-    snapshot_missing: snapshotMissing,
   })
 }

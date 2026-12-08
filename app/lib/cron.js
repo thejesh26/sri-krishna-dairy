@@ -6,7 +6,6 @@ import { getISTDate } from './pricing'
 // vercel.json's `crons` array. Used by the reconciliation job to detect missing runs.
 export const EXPECTED_CRON_JOBS = [
   'deduct-subscriptions',
-  'snapshot-today-deliveries',
   'heartbeat-check',
   'check-undelivered',
   'check-missed-deliveries',

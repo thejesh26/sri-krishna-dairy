@@ -6,7 +6,6 @@ name: Scheduled cron jobs
 on:
   schedule:
     - cron: '30 18 * * *' # deduct-subscriptions        — 00:00 IST
-    - cron: '0 0 * * *'   # snapshot-today-deliveries    — 05:30 IST
     - cron: '30 19 * * *' # heartbeat-check              — 01:00 IST
     - cron: '30 4 * * *'  # check-undelivered            — 10:00 IST
     - cron: '0 1 * * *'   # check-missed-deliveries      — 06:30 IST
@@ -21,7 +20,6 @@ on:
         type: choice
         options:
           - deduct-subscriptions
-          - snapshot-today-deliveries
           - heartbeat-check
           - check-undelivered
           - check-missed-deliveries
@@ -38,7 +36,6 @@ jobs:
         run: |
           case "${{ github.event.schedule }}" in
             "30 18 * * *") echo "path=deduct-subscriptions" >> "$GITHUB_OUTPUT" ;;
-            "0 0 * * *") echo "path=snapshot-today-deliveries" >> "$GITHUB_OUTPUT" ;;
             "30 19 * * *") echo "path=heartbeat-check" >> "$GITHUB_OUTPUT" ;;
             "30 4 * * *") echo "path=check-undelivered" >> "$GITHUB_OUTPUT" ;;
             "0 1 * * *") echo "path=check-missed-deliveries" >> "$GITHUB_OUTPUT" ;;

@@ -127,7 +127,6 @@ export default function AdminDashboard() {
   const [todayOrders, setTodayOrders] = useState([])
   const [todayAddons, setTodayAddons] = useState([])
   const [todaySubscriptions, setTodaySubscriptions] = useState([])
-  const [todaySnapshotMissing, setTodaySnapshotMissing] = useState(false)
   const [subDeliveryStatuses, setSubDeliveryStatuses] = useState({})
   const [subDeliveryCounts, setSubDeliveryCounts] = useState({})
   const [deliveryAgents, setDeliveryAgents] = useState([])
@@ -371,7 +370,6 @@ export default function AdminDashboard() {
         { data: allProducts },
         { data: allCustomers },
         { data: daRecords },
-        { data: todaySnapshotRows },
         { data: apartmentsData },
       ] = await Promise.all([
         fetch('/api/admin/orders', { headers: authHeader }).then(r => r.json()),
@@ -381,7 +379,6 @@ export default function AdminDashboard() {
         supabase.from('products').select('*').order('size'),
         supabase.from('profiles').select('*').order('created_at', { ascending: false }),
         supabase.from('delivery_agents').select('*'),
-        supabase.from('subscription_deliveries').select('*, subscriptions(*, products(*), profiles(*))').eq('delivery_date', today),
         // Tiny table (a handful of rows) needed immediately for the Today tab's apartment
         // filter, so it's fetched eagerly here rather than lazily like the heavier tables
         // below. Admin's own session sees inactive rows too (RLS "Admins manage apartments"
@@ -410,40 +407,16 @@ export default function AdminDashboard() {
       const todayA = allAddons.filter(a => a.delivery_date === today && a.status !== 'cancelled')
       setTodayAddons(todayA)
 
-      // Read today's frozen snapshot (written by the 5:30 AM cron) instead of recomputing
-      // live — a pause/edit made mid-day must not change what's already shown as today's
-      // scheduled deliveries. Falls back to the live computation if the snapshot is
-      // missing (e.g. the cron hasn't run yet or failed), with a visible banner below.
-      let todaySubs
-      let snapshotMissingToday = false
-      // Row count alone isn't reliable: normal delivery confirmations write to this table
-      // regardless of whether the cron ran, so partial rows can exist even on a day the
-      // cron never fired. quantity_source='snapshot' is only ever written by the cron, so
-      // its presence proves the cron actually ran (and every eligible sub got a row).
-      const cronRanToday = (todaySnapshotRows || []).some(row => row.quantity_source === 'snapshot')
-      if (cronRanToday) {
-        todaySubs = todaySnapshotRows
-          .filter(row => row.subscriptions)
-          .map(row => ({
-            ...row.subscriptions,
-            id: row.subscription_id,
-            quantity: row.quantity,
-            delivery_status: row.status,
-          }))
-      } else {
-        snapshotMissingToday = true
-        console.error(`[admin] today's delivery snapshot missing for ${today} — falling back to live computation`)
-        todaySubs = allSubs.filter(sub =>
-          sub.is_active === true &&
-          sub.start_date <= today &&
-          (!sub.end_date || sub.end_date >= today) &&
-          !(sub.paused_dates || []).includes(today) &&
-          isDeliveryDay(sub) &&
-          getScheduledQuantity(sub, today) > 0
-        ).map(sub => ({ ...sub, quantity: getScheduledQuantity(sub, today) }))
-      }
+      // Today's subscription deliveries, computed live from the subscriptions table.
+      const todaySubs = allSubs.filter(sub =>
+        sub.is_active === true &&
+        sub.start_date <= today &&
+        (!sub.end_date || sub.end_date >= today) &&
+        !(sub.paused_dates || []).includes(today) &&
+        isDeliveryDay(sub) &&
+        getScheduledQuantity(sub, today) > 0
+      ).map(sub => ({ ...sub, quantity: getScheduledQuantity(sub, today) }))
       setTodaySubscriptions(todaySubs)
-      setTodaySnapshotMissing(snapshotMissingToday)
 
       const allActiveSubs = allSubs.filter(s => s.is_active)
       const todayRevenue = todayO.reduce((sum, o) => sum + (o.total_price || 0), 0)
@@ -1454,11 +1427,6 @@ supabase.from('subscriptions').select('*, products(size, price)').eq('user_id', 
           {/* Today sub-tab */}
           {overviewSubTab === 'today' && (
           <div className="bg-white rounded-2xl border border-[#e8e0d0] overflow-hidden shadow-sm">
-            {todaySnapshotMissing && (
-              <div className="px-6 py-3 bg-amber-50 border-b border-amber-200 text-amber-700 text-sm font-medium">
-                ⚠️ Today's delivery snapshot wasn't found — showing live-computed numbers, which can still change during the day. The 5:30 AM snapshot cron may not have run; please check.
-              </div>
-            )}
             <div className="px-6 py-5 border-b border-[#f5f0e8] flex items-center justify-between">
               <div>
                 <h3 className="font-[family-name:var(--font-playfair)] text-lg font-bold text-[#1c1c1c]">
