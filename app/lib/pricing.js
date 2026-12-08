@@ -1,7 +1,10 @@
 // ── Business constants ────────────────────────────────────────────────────────
 export const BOTTLE_DEPOSIT_PER_UNIT = 200   // Rs. per bottle
 export const LOW_BALANCE_DAYS_THRESHOLD = 7  // warn when balance < N × daily
-export const REFERRAL_COMPLETION_DAYS = 30   // days referred user must subscribe
+export const REFERRAL_COMPLETION_DAYS = 30   // paid deliveries the referred customer must complete
+export const REFERRAL_BONUS_AMOUNT = 100     // Rs. credited to referrer and referred customer each
+export const STREAK_REWARD_DAYS = 30         // reward every N consecutive delivery days
+export const STREAK_REWARD_AMOUNT = 39       // Rs. credited per streak milestone (one 500ml)
 export const MAX_ORDER_QUANTITY = 20
 
 // ── Pricing calculations ──────────────────────────────────────────────────────

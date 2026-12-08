@@ -136,7 +136,7 @@ export default function SignUp() {
             referred_id: data.user.id,
             status: 'pending',
           })
-          // Points awarded after 30 days of active subscription — handled by cron
+          // Referral bonus (₹100 each) paid after 30 deliveries — handled by lib/referrals.js
         }
       }
       // Mark lead as converted now that profile exists
@@ -335,7 +335,7 @@ export default function SignUp() {
                 value={form.referral_code}
                 onChange={(e) => setForm({ ...form, referral_code: e.target.value.toUpperCase() })}
                 className="w-full border border-[#e8e0d0] rounded-lg px-4 py-3 text-sm focus:outline-none focus:border-[#d4a017] bg-[#fdfbf7]" />
-              <p className="text-xs text-gray-500 mt-1">🎁 Both you and your friend earn 100 reward points after you subscribe for 30 days!</p>
+              <p className="text-xs text-gray-500 mt-1">🎁 You and your friend each get ₹100 in your wallets after your first 30 deliveries!</p>
             </div>
 
             <label className="flex items-start gap-3 cursor-pointer bg-[#f0faf4] border border-[#c8e6d4] rounded-lg px-4 py-3">

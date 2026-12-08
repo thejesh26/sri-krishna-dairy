@@ -274,16 +274,16 @@ export default async function Home() {
         <div className="max-w-3xl mx-auto text-center">
           <p className="text-[#d4a017] font-semibold text-sm tracking-widest uppercase mb-3">Spread the Goodness</p>
           <h3 className="font-[family-name:var(--font-playfair)] text-3xl font-bold text-[#1c1c1c] mb-4">
-            Refer a Friend, Earn a Free Delivery 🎁
+            Refer a Friend, You Both Get ₹100 🎁
           </h3>
           <p className="text-gray-500 text-base leading-relaxed mb-8 max-w-xl mx-auto">
-            Love your milk? Share Sri Krishnaa with a friend. When they subscribe, you both get a free delivery credited to your wallet — no codes, no hassle.
+            Love your milk? Share Sri Krishnaa with a friend. Once they complete 30 deliveries, you each get ₹100 added to your wallets automatically.
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 mb-8">
             {[
               { Icon: Share2, step: '1', title: 'Share Your Link', desc: 'Send your referral link to a friend via WhatsApp or any app' },
-              { Icon: CheckCircle2, step: '2', title: 'They Subscribe', desc: 'Your friend signs up and starts their first subscription' },
-              { Icon: PartyPopper, step: '3', title: 'You Both Win', desc: 'A free delivery is credited to both your wallets automatically' },
+              { Icon: CheckCircle2, step: '2', title: 'They Subscribe', desc: 'Your friend signs up with your code and starts a subscription' },
+              { Icon: PartyPopper, step: '3', title: 'You Both Win', desc: 'After 30 deliveries, ₹100 lands in each of your wallets' },
             ].map(({ Icon, step, title, desc }) => (
               <div key={step} className="bg-[#f5f0e8] rounded-xl p-6 text-center border border-[#e8e0d0]">
                 <Icon className="w-9 h-9 mx-auto mb-3 text-[#1a5c38]" strokeWidth={1.75} />

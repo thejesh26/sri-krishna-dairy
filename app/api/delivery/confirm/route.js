@@ -1,9 +1,9 @@
 ﻿import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '../../../lib/db'
 import { requireDelivery } from '../../../lib/auth'
-import { calcDailyAmount, getISTDate, getScheduledQuantity } from '../../../lib/pricing'
+import { calcDailyAmount, getISTDate, getScheduledQuantity, STREAK_REWARD_DAYS, STREAK_REWARD_AMOUNT } from '../../../lib/pricing'
 import { createAdminNotification } from '../../../lib/notify'
-import { sendDeliveryConfirmed, notifyCodUpsell, sendLowBalanceAlert, sendWhatsAppMessage, sendWhatsAppToAdmin, notifySubscriptionStopped, notifyAdmin, notifyTrialEnded } from '../../../lib/whatsapp'
+import { sendDeliveryConfirmed, notifyCodUpsell, sendLowBalanceAlert, sendWhatsAppMessage, sendWhatsAppToAdmin, notifySubscriptionStopped, notifyAdmin, notifyTrialEnded, notifyWalletCredited } from '../../../lib/whatsapp'
 import { sendLowBalanceEmail, sendOrderConfirmationEmail, sendEmail } from '../../../lib/email'
 
 const SUPABASE_STORAGE_HOST = process.env.NEXT_PUBLIC_SUPABASE_URL
@@ -349,14 +349,13 @@ export async function POST(request) {
 
       if (deductedOk) {
 
-          // Award loyalty points
-          // Streak, last delivery date and badges update on every delivery; points only
-          // when this delivery earns any (floor of ₹/100).
-          const pointsEarned = Math.floor(dailyAmount / 100)
-          {
+          // ── Streak + streak reward ──────────────────────────────────────────
+          // Streak = consecutive days with a delivery. Every STREAK_REWARD_DAYS in a row
+          // credits STREAK_REWARD_AMOUNT to the wallet (idempotent on description).
+          try {
             const { data: profileData } = await supabaseAdmin
               .from('profiles')
-              .select('loyalty_points, streak_count, last_delivery_date, badges, loyalty_points_expiry')
+              .select('full_name, phone, streak_count, last_delivery_date, badges')
               .eq('id', sub.user_id)
               .single()
             if (profileData) {
@@ -365,32 +364,37 @@ export async function POST(request) {
               yesterday.setDate(yesterday.getDate() - 1)
               const yesterdayStr = yesterday.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
               // Only yesterday counts as consecutive; same-day (2nd sub confirmed today) must not double-increment streak
+              const alreadyCountedToday = profileData.last_delivery_date === today
               const isConsecutive = profileData.last_delivery_date === yesterdayStr
-              const newStreak = profileData.last_delivery_date === today
-                ? (profileData.streak_count || 0)   // already counted today
+              const newStreak = alreadyCountedToday
+                ? (profileData.streak_count || 0)
                 : isConsecutive ? (profileData.streak_count || 0) + 1 : 1
-              const newPoints = (profileData.loyalty_points || 0) + pointsEarned
-              const currentBadges = profileData.badges || []
-              const newBadges = [...currentBadges]
+              const newBadges = [...(profileData.badges || [])]
               if (newStreak >= 7 && !newBadges.includes('fresh_start')) newBadges.push('fresh_start')
               if (newStreak >= 30 && !newBadges.includes('milk_lover')) newBadges.push('milk_lover')
               if (newStreak >= 90 && !newBadges.includes('health_champion')) newBadges.push('health_champion')
               if (newStreak >= 365 && !newBadges.includes('dairy_legend')) newBadges.push('dairy_legend')
-              // Set 6-month expiry if not already set (only once points exist)
-              let expiryDate = profileData.loyalty_points_expiry
-              if (!expiryDate && newPoints > 0) {
-                const exp = new Date()
-                exp.setMonth(exp.getMonth() + 6)
-                expiryDate = exp.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
-              }
               await supabaseAdmin.from('profiles').update({
-                loyalty_points: newPoints,
                 streak_count: newStreak,
                 last_delivery_date: today,
                 badges: newBadges,
-                loyalty_points_expiry: expiryDate,
               }).eq('id', sub.user_id)
+
+              if (!alreadyCountedToday && newStreak > 0 && newStreak % STREAK_REWARD_DAYS === 0) {
+                const { data: rewardBalance, error: rewardError } = await supabaseAdmin.rpc('credit_wallet', {
+                  p_user_id: sub.user_id,
+                  p_amount: STREAK_REWARD_AMOUNT,
+                  p_description: `Streak reward: ${newStreak} days in a row [${today}]`,
+                })
+                if (rewardError) {
+                  console.error('[DeliveryConfirm] streak reward credit failed:', rewardError.message)
+                } else if (profileData.phone) {
+                  notifyWalletCredited(profileData.phone, profileData.full_name || 'Customer', STREAK_REWARD_AMOUNT, rewardBalance).catch(() => {})
+                }
+              }
             }
+          } catch (streakErr) {
+            console.error('[DeliveryConfirm] streak update failed:', streakErr?.message)
           }
 
           // Send delivery confirmation email

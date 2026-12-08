@@ -2,8 +2,9 @@ import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '../../../lib/db'
 import { getISTDate, getScheduledQuantity, avgScheduledQuantity } from '../../../lib/pricing'
 import { requireCron } from '../../../lib/auth'
-import { sendLowBalanceEmail, sendSubscriptionExpiryReminderEmail, sendReferralCompletedEmail, sendPointsExpiryEmail } from '../../../lib/email'
-import { sendSubscriptionExpiry, notifyReferralCompleted, notifyPointsExpiring, notifyAdmin } from '../../../lib/whatsapp'
+import { sendLowBalanceEmail, sendSubscriptionExpiryReminderEmail } from '../../../lib/email'
+import { sendSubscriptionExpiry, notifyAdmin } from '../../../lib/whatsapp'
+import { processPendingReferrals } from '../../../lib/referrals'
 import { createAdminNotification } from '../../../lib/notify'
 import { withCronLog } from '../../../lib/cron'
 
@@ -196,87 +197,13 @@ async function runDeductions() {
     console.error('[cron] step 4 failed:', err)
   }
 
-  // ── 5. Referral completion check: award 100 pts after 30 subscription days ──
+  // ── 5. Referral bonus (see lib/referrals.js) ─────────────────────────────────
   try {
-    const { data: pendingReferrals } = await supabaseAdmin
-      .from('referrals')
-      .select('id, referrer_id, referred_id, subscription_days_count, profiles!referrals_referred_id_fkey(full_name)')
-      .eq('status', 'pending')
-
-    if ((pendingReferrals || []).length) {
-      // Batch-check which referred users have an active subscription (1 query vs N)
-      const referredIds = pendingReferrals.map(r => r.referred_id)
-      const { data: activeSubs } = await supabaseAdmin
-        .from('subscriptions')
-        .select('user_id')
-        .eq('is_active', true)
-        .in('user_id', referredIds)
-      const activeReferredSet = new Set((activeSubs || []).map(s => s.user_id))
-
-      let completedCount = 0
-      for (const ref of pendingReferrals) {
-        if (!activeReferredSet.has(ref.referred_id)) continue
-
-        const newCount = (ref.subscription_days_count || 0) + 1
-
-        if (newCount >= 30) {
-          const REFERRAL_POINTS = 100
-          const referredName = ref.profiles?.full_name || 'Your referral'
-
-          const [{ data: referrerProf }, { data: referredProf }] = await Promise.all([
-            supabaseAdmin.from('profiles').select('loyalty_points, full_name, phone, email').eq('id', ref.referrer_id).single(),
-            supabaseAdmin.from('profiles').select('loyalty_points, full_name, phone, email').eq('id', ref.referred_id).single(),
-          ])
-
-          await Promise.all([
-            supabaseAdmin.from('profiles').update({ loyalty_points: (referrerProf?.loyalty_points || 0) + REFERRAL_POINTS }).eq('id', ref.referrer_id),
-            supabaseAdmin.from('profiles').update({ loyalty_points: (referredProf?.loyalty_points || 0) + REFERRAL_POINTS }).eq('id', ref.referred_id),
-            supabaseAdmin.from('referrals').update({ status: 'completed', referral_activated_at: new Date().toISOString(), subscription_days_count: newCount }).eq('id', ref.id),
-          ])
-
-          await Promise.allSettled([
-            referrerProf?.email && sendReferralCompletedEmail({ to: referrerProf.email, name: referrerProf.full_name || 'Customer', points: REFERRAL_POINTS, friendName: referredName }),
-            referredProf?.email && sendReferralCompletedEmail({ to: referredProf.email, name: referredProf.full_name || 'Customer', points: REFERRAL_POINTS, friendName: referrerProf?.full_name || 'Your referrer' }),
-            referrerProf?.phone && notifyReferralCompleted({ phone: referrerProf.phone, name: referrerProf.full_name || 'Customer', points: REFERRAL_POINTS }),
-            referredProf?.phone && notifyReferralCompleted({ phone: referredProf.phone, name: referredProf.full_name || 'Customer', points: REFERRAL_POINTS }),
-          ])
-          completedCount++
-        } else {
-          await supabaseAdmin.from('referrals').update({ subscription_days_count: newCount }).eq('id', ref.id)
-        }
-      }
-      results.referrals_completed = completedCount
-      console.log(`[cron] step 5: ${completedCount} referrals completed, ${pendingReferrals.length} checked`)
-    }
+    const { checked, completed } = await processPendingReferrals()
+    results.referrals_completed = completed
+    console.log(`[cron] step 5: ${completed} referrals completed, ${checked} checked`)
   } catch (err) {
     console.error('[cron] step 5 failed:', err)
-  }
-
-  // ── 6. Loyalty points expiry check ──────────────────────────────────────────
-  try {
-    const in30Days = new Date()
-    in30Days.setDate(in30Days.getDate() + 30)
-    const in30DaysStr = in30Days.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
-
-    const [{ data: expiredProfiles }, { data: expiringProfiles }] = await Promise.all([
-      supabaseAdmin.from('profiles').select('id').not('loyalty_points_expiry', 'is', null).lt('loyalty_points_expiry', today).gt('loyalty_points', 0),
-      supabaseAdmin.from('profiles').select('id, full_name, phone, loyalty_points, loyalty_points_expiry, email').eq('loyalty_points_expiry', in30DaysStr).gt('loyalty_points', 0),
-    ])
-
-    for (const prof of expiredProfiles || []) {
-      await supabaseAdmin.from('profiles').update({ loyalty_points: 0, loyalty_points_expiry: null }).eq('id', prof.id)
-    }
-
-    for (const prof of expiringProfiles || []) {
-      await Promise.allSettled([
-        prof.email && sendPointsExpiryEmail({ to: prof.email, name: prof.full_name || 'Customer', points: prof.loyalty_points, expiryDate: prof.loyalty_points_expiry }),
-        prof.phone && notifyPointsExpiring({ phone: prof.phone, name: prof.full_name || 'Customer', points: prof.loyalty_points, expiryDate: prof.loyalty_points_expiry }),
-      ])
-    }
-    results.points_expired = (expiredProfiles || []).length
-    console.log(`[cron] step 6: ${results.points_expired} expired, ${(expiringProfiles || []).length} expiry warnings sent`)
-  } catch (err) {
-    console.error('[cron] step 6 failed:', err)
   }
 
   // ── 7. Subscription expiry reminders (3-day warning for fixed subs) ──────────

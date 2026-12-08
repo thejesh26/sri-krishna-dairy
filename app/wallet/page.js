@@ -400,7 +400,7 @@ export default function Wallet() {
             <div className="grid grid-cols-2 gap-3">
               {[
                 { icon: '⚡', title: 'Instant Deduction', desc: 'Auto-deducted daily' },
-                { icon: '🎁', title: 'Bonus Credits',     desc: 'Rewards for loyalty' },
+                { icon: '🎁', title: 'Bonus Credits',     desc: 'Streak rewards & referral bonuses' },
                 { icon: '🔄', title: 'Easy Refund',       desc: 'Refundable anytime' },
                 { icon: '📱', title: 'No Cash Needed',    desc: 'Hassle-free payments' },
               ].map(({ icon, title, desc }) => (

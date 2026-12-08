@@ -509,37 +509,37 @@ Open admin panel: https://srikrishnaadairy.in/admin`
 }
 
 // ── 10. Referral Completed ────────────────────────────────────────────────────
-export async function sendReferralCompletedEmail({ to, name, points, friendName }) {
+export async function sendReferralCompletedEmail({ to, name, amount, friendName }) {
   const html = wrapLayout('Referral Bonus Earned - Sri Krishnaa Dairy', `
     <p style="margin:0 0 6px;font-size:13px;color:#d4a017;font-weight:bold;letter-spacing:1px;text-transform:uppercase;">Referral Bonus</p>
     <h1 style="margin:0 0 8px;font-size:22px;color:#1a5c38;">Congratulations! Bonus earned! 🎉</h1>
-    <p style="margin:0 0 24px;font-size:14px;color:#4b5563;">Hi <strong>${name}</strong>, your referral bonus has been credited to your account!</p>
+    <p style="margin:0 0 24px;font-size:14px;color:#4b5563;">Hi <strong>${name}</strong>, your referral bonus has been added to your wallet!</p>
 
     <table width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #f0ebe0;margin-bottom:24px;">
-      ${row('Bonus Points', `+${points} loyalty points`, true)}
+      ${row('Wallet Credit', `+₹${amount}`, true)}
       ${row('Friend', friendName || 'Your referral')}
-      ${row('Reason', 'Friend subscribed for 30 consecutive days')}
+      ${row('Reason', 'Friend completed 30 deliveries')}
     </table>
 
     <div style="background:#f0faf4;border:1px solid #c8e6d4;border-radius:8px;padding:14px 16px;margin-bottom:24px;">
       <p style="margin:0;font-size:13px;color:#1a5c38;font-weight:bold;">Keep referring to earn more!</p>
-      <p style="margin:6px 0 0;font-size:13px;color:#1a5c38;">Share your referral code with friends and family. Every successful referral earns you 100 points — redeemable for free milk!</p>
+      <p style="margin:6px 0 0;font-size:13px;color:#1a5c38;">Every friend who completes 30 deliveries earns you both ₹${amount} in your wallets.</p>
     </div>
 
     <div style="text-align:center;">
-      <a href="https://srikrishnaadairy.in/dashboard" style="display:inline-block;background:linear-gradient(135deg,#1a5c38,#2d7a50);color:#ffffff;text-decoration:none;font-weight:bold;font-size:14px;padding:12px 28px;border-radius:8px;">View Rewards</a>
+      <a href="https://srikrishnaadairy.in/dashboard" style="display:inline-block;background:linear-gradient(135deg,#1a5c38,#2d7a50);color:#ffffff;text-decoration:none;font-weight:bold;font-size:14px;padding:12px 28px;border-radius:8px;">View Wallet</a>
     </div>`)
 
   const text = `Hi ${name},
 
-Congratulations! Your referral bonus of ${points} loyalty points has been credited!
+Congratulations! Your referral bonus of ₹${amount} has been added to your wallet.
 
-Your friend has been subscribing for 30 consecutive days. Keep referring to earn more!
+Your friend ${friendName || ''} has completed 30 deliveries. Keep referring to earn more!
 
-View your rewards: https://srikrishnaadairy.in/dashboard
+View your wallet: https://srikrishnaadairy.in/dashboard
 ${TEXT_FOOTER}`
 
-  return sendEmail({ to, subject: 'Referral bonus earned! +100 points - Sri Krishnaa Dairy', html, text })
+  return sendEmail({ to, subject: `Referral bonus earned! +₹${amount} - Sri Krishnaa Dairy`, html, text })
 }
 
 // ── 11. Deposit Refund Processed ─────────────────────────────────────────────

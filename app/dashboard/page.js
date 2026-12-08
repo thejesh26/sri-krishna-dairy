@@ -8,6 +8,7 @@ import PushNotificationPrompt from '../components/PushNotificationPrompt'
 import { SkeletonCard, SkeletonStatCard } from '../components/Skeleton'
 import Footer from '../components/Footer'
 import { Avatar, Button, Card, CardSection, EmptyState, Modal, StatusBadge, TabBar } from '../components/ui'
+import { STREAK_REWARD_DAYS, STREAK_REWARD_AMOUNT, REFERRAL_BONUS_AMOUNT, REFERRAL_COMPLETION_DAYS } from '../lib/pricing'
 
 const BADGE_INFO = {
   fresh_start:    { emoji: '🥛', label: 'Fresh Start',      days: 7,   color: '#d4a017' },
@@ -32,8 +33,6 @@ export default function Dashboard() {
   const [openFaq, setOpenFaq] = useState(null)
   const [activeTab, setActiveTab] = useState('overview')
   const [copyMsg, setCopyMsg] = useState('')
-  const [redeemMsg, setRedeemMsg] = useState('')
-  const [redeemLoading, setRedeemLoading] = useState(false)
   const [subDeliveries, setSubDeliveries] = useState([])
   const [reactivatingId, setReactivatingId] = useState(null)
   const [reactivateMsg, setReactivateMsg] = useState('')
@@ -218,28 +217,6 @@ export default function Dashboard() {
     })
   }
 
-  const handleRedeemPoints = async () => {
-    if (!profile || profile.loyalty_points < 100) {
-      setRedeemMsg('❌ You need at least 100 points to redeem.')
-      return
-    }
-    setRedeemLoading(true)
-    setRedeemMsg('')
-    const { data: { session } } = await supabase.auth.getSession()
-    const res = await fetch('/api/loyalty/redeem', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session?.access_token}` },
-    })
-    const result = await res.json()
-    if (res.ok) {
-      setRedeemMsg('🥛 Success! A free 1L milk order has been placed for tomorrow.')
-      setProfile(p => ({ ...p, loyalty_points: p.loyalty_points - 100 }))
-    } else {
-      setRedeemMsg('❌ ' + (result.error || 'Could not redeem points.'))
-    }
-    setRedeemLoading(false)
-  }
-
   // Monthly report calculations (IST-aware, delivery_date based)
   const getMonthlyReport = () => {
     const istDate = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }))
@@ -362,9 +339,6 @@ export default function Dashboard() {
               <p className="text-green-300 text-sm font-medium mb-2">{greeting.icon} {greeting.text}</p>
               <h2 className="font-[family-name:var(--font-playfair)] text-3xl font-bold text-white mb-1">{firstName}!</h2>
               <p className="text-green-200 text-sm">{profile?.area || profile?.apartment_name || 'Kattigenahalli'}, Bangalore</p>
-              {profile?.loyalty_points > 0 && (
-                <p className="text-[#d4a017] text-xs font-semibold mt-1">⭐ {profile.loyalty_points} loyalty points</p>
-              )}
             </div>
             <img src="/Logo.jpg" alt="Logo"
               className="h-20 w-20 rounded-full object-cover border-4 border-[#d4a017] border-opacity-60 shadow-xl hidden sm:block" />
@@ -925,41 +899,36 @@ export default function Dashboard() {
         {activeTab === 'rewards' && (
           <div className="flex flex-col gap-5">
 
-            {/* Loyalty Points */}
-            <div className="rounded-2xl p-6 text-white shadow-lg"
-              style={{background:'linear-gradient(135deg, #0d3320 0%, #1a5c38 100%)'}}>
-              <div className="flex items-center justify-between mb-4">
-                <div>
-                  <p className="text-green-300 text-xs font-semibold uppercase tracking-widest mb-1">Loyalty Points</p>
-                  <p className="font-[family-name:var(--font-playfair)] text-5xl font-bold text-[#d4a017]">
-                    {profile?.loyalty_points || 0}
-                  </p>
-                  <p className="text-green-200 text-sm mt-1">points earned</p>
+            {/* Streak Reward */}
+            {(() => {
+              const streak = profile?.streak_count || 0
+              const progress = streak % STREAK_REWARD_DAYS
+              const daysToGo = STREAK_REWARD_DAYS - progress
+              return (
+                <div className="rounded-2xl p-6 text-white shadow-lg"
+                  style={{background:'linear-gradient(135deg, #0d3320 0%, #1a5c38 100%)'}}>
+                  <div className="flex items-center justify-between mb-4">
+                    <div>
+                      <p className="text-green-300 text-xs font-semibold uppercase tracking-widest mb-1">Streak Reward</p>
+                      <p className="font-[family-name:var(--font-playfair)] text-4xl font-bold text-[#d4a017]">₹{STREAK_REWARD_AMOUNT}</p>
+                      <p className="text-green-200 text-sm mt-1">in your wallet every {STREAK_REWARD_DAYS} days in a row</p>
+                    </div>
+                    <div className="text-6xl">🥛</div>
+                  </div>
+                  <div className="bg-white rounded-xl p-4">
+                    <div className="flex justify-between text-sm mb-2">
+                      <span className="text-gray-600 font-medium">Progress to next reward</span>
+                      <span className="text-[#1a5c38] font-bold">{progress}/{STREAK_REWARD_DAYS}</span>
+                    </div>
+                    <div className="bg-gray-200 rounded-full h-2">
+                      <div className="bg-[#d4a017] h-2 rounded-full transition-all"
+                        style={{width: `${(progress / STREAK_REWARD_DAYS) * 100}%`}}></div>
+                    </div>
+                    <p className="text-gray-500 text-xs mt-2">{daysToGo} more day{daysToGo !== 1 ? 's' : ''} in a row to earn ₹{STREAK_REWARD_AMOUNT}. Pausing a day restarts your streak.</p>
+                  </div>
                 </div>
-                <div className="text-6xl">⭐</div>
-              </div>
-              <div className="bg-white rounded-xl p-4 mb-4">
-                <div className="flex justify-between text-sm mb-2">
-                  <span className="text-gray-600 font-medium">Progress to next reward</span>
-                  <span className="text-[#1a5c38] font-bold">{(profile?.loyalty_points || 0) % 100}/100</span>
-                </div>
-                <div className="bg-gray-200 rounded-full h-2">
-                  <div className="bg-[#d4a017] h-2 rounded-full transition-all"
-                    style={{width: `${((profile?.loyalty_points || 0) % 100)}%`}}></div>
-                </div>
-                <p className="text-gray-500 text-xs mt-2">Every ₹100 spent = 1 point • 100 points = 1 litre free milk</p>
-              </div>
-              <Button
-                variant="primary"
-                fullWidth
-                loading={redeemLoading}
-                disabled={(profile?.loyalty_points || 0) < 100}
-                onClick={handleRedeemPoints}
-              >
-                🥛 Redeem 100 Points for Free 1L Milk
-              </Button>
-              {redeemMsg && <p className="text-center text-sm mt-3 font-medium">{redeemMsg}</p>}
-            </div>
+              )
+            })()}
 
             {/* Streak & Badges */}
             <div className="bg-white rounded-2xl border border-[#e8e0d0] overflow-hidden shadow-sm">
@@ -997,26 +966,11 @@ export default function Dashboard() {
               </div>
             </div>
 
-            {/* Points Expiry Warning */}
-            {profile?.loyalty_points_expiry && (() => {
-              const daysLeft = Math.ceil((new Date(profile.loyalty_points_expiry) - new Date()) / (1000 * 60 * 60 * 24))
-              if (daysLeft > 30) return null
-              return (
-                <div className="bg-orange-50 border-2 border-orange-300 rounded-xl p-4 flex items-start gap-3">
-                  <span className="text-2xl flex-shrink-0">⏰</span>
-                  <div>
-                    <p className="text-orange-700 font-bold text-sm">Points expire in {daysLeft} day{daysLeft !== 1 ? 's' : ''}!</p>
-                    <p className="text-orange-600 text-xs mt-1">Your {profile.loyalty_points} points expire on {new Date(profile.loyalty_points_expiry).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}. Redeem before they expire!</p>
-                  </div>
-                </div>
-              )
-            })()}
-
             {/* Refer & Earn */}
             <div className="bg-white rounded-2xl border border-[#e8e0d0] overflow-hidden shadow-sm">
               <div className="px-6 py-5 border-b border-[#f5f0e8]">
                 <h3 className="font-[family-name:var(--font-playfair)] text-lg font-bold text-[#1c1c1c]">🎁 Refer & Earn</h3>
-                <p className="text-sm text-gray-600 mt-1">Share your referral code. <strong>Both you and your friend earn 100 reward points</strong> after your friend subscribes for 30 days! 🎉</p>
+                <p className="text-sm text-gray-600 mt-1">Share your referral code. <strong>You and your friend each get ₹{REFERRAL_BONUS_AMOUNT} in your wallets</strong> once your friend completes {REFERRAL_COMPLETION_DAYS} deliveries! 🎉</p>
               </div>
               <div className="px-6 py-5">
                 <div className="bg-[#f0faf4] border border-[#c8e6d4] rounded-xl p-4 mb-4">
@@ -1043,7 +997,7 @@ export default function Dashboard() {
                     </div>
                   ))}
                 </div>
-                <a href={`https://wa.me/?text=Get fresh farm milk delivered daily! Use my referral code ${profile?.referral_code || ''} when signing up at Sri Krishnaa Dairy. We both earn 100 reward points after you subscribe for 30 days! srikrishnaadairy.in`}
+                <a href={`https://wa.me/?text=Get fresh farm milk delivered daily! Use my referral code ${profile?.referral_code || ''} when signing up at Sri Krishnaa Dairy. We each get ₹100 in our wallets after your first 30 deliveries! srikrishnaadairy.in`}
                   target="_blank"
                   className="flex items-center justify-center gap-2 bg-[#25D366] text-white font-bold py-3 rounded-xl hover:bg-[#1da851] transition text-sm">
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" className="w-5 h-5" fill="white"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
@@ -1057,7 +1011,7 @@ export default function Dashboard() {
                     {referrals.map((ref) => {
                       const days = ref.subscription_days_count || 0
                       const isComplete = ref.status === 'completed'
-                      const daysLeft = Math.max(0, 30 - days)
+                      const daysLeft = Math.max(0, REFERRAL_COMPLETION_DAYS - days)
                       return (
                         <div key={ref.id} className="py-3 border-b border-[#f5f0e8] last:border-0">
                           <div className="flex items-center justify-between mb-2">
@@ -1073,18 +1027,18 @@ export default function Dashboard() {
                           {!isComplete && (
                             <div>
                               <div className="flex justify-between text-xs text-gray-500 mb-1">
-                                <span>Your friend has subscribed for {days}/30 days</span>
-                                <span>{daysLeft} days to go</span>
+                                <span>Your friend has completed {days}/{REFERRAL_COMPLETION_DAYS} deliveries</span>
+                                <span>{daysLeft} to go</span>
                               </div>
                               <div className="bg-gray-100 rounded-full h-1.5">
                                 <div className="bg-[#1a5c38] h-1.5 rounded-full transition-all"
-                                  style={{width: `${Math.min(100, (days / 30) * 100)}%`}}></div>
+                                  style={{width: `${Math.min(100, (days / REFERRAL_COMPLETION_DAYS) * 100)}%`}}></div>
                               </div>
-                              <p className="text-xs text-[#d4a017] font-medium mt-1">Referral bonus pending — {daysLeft} day{daysLeft !== 1 ? 's' : ''} to go!</p>
+                              <p className="text-xs text-[#d4a017] font-medium mt-1">Referral bonus pending — {daysLeft} more deliver{daysLeft !== 1 ? 'ies' : 'y'} to go!</p>
                             </div>
                           )}
                           {isComplete && (
-                            <p className="text-xs text-[#1a5c38] font-semibold">Referral bonus earned! +100 points credited</p>
+                            <p className="text-xs text-[#1a5c38] font-semibold">Referral bonus earned! +₹{REFERRAL_BONUS_AMOUNT} added to your wallet</p>
                           )}
                         </div>
                       )

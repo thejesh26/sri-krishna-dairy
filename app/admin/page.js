@@ -4914,7 +4914,7 @@ supabase.from('subscriptions').select('*, products(size, price)').eq('user_id', 
         {/* H. Referral Check */}
         <div className="bg-white rounded-2xl border border-[#e8e0d0] p-6 shadow-sm">
           <h3 className="font-[family-name:var(--font-playfair)] text-lg font-bold text-[#1c1c1c] mb-2">🎁 Referral Activation Check</h3>
-          <p className="text-sm text-gray-500 mb-4">Manually check pending referrals and award 100 points to both parties when the referred friend has completed 30+ subscription deliveries.</p>
+          <p className="text-sm text-gray-500 mb-4">Manually check pending referrals and pay ₹100 into both wallets when the referred friend has completed 30 deliveries.</p>
           {referralCheckResult && (
             <div className={`mb-4 p-3 rounded-xl text-sm font-medium ${referralCheckResult.success ? 'bg-[#f0faf4] border border-[#c8e6d4] text-[#1a5c38]' : 'bg-red-50 border border-red-200 text-red-700'}`}>
               {referralCheckResult.message || referralCheckResult.error}
