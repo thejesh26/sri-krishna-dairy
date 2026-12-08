@@ -1,6 +1,5 @@
 // ── Business constants ────────────────────────────────────────────────────────
 export const BOTTLE_DEPOSIT_PER_UNIT = 200   // Rs. per bottle
-export const MAX_PAUSE_DAYS_PER_MONTH = 5
 export const LOW_BALANCE_DAYS_THRESHOLD = 7  // warn when balance < N × daily
 export const REFERRAL_COMPLETION_DAYS = 30   // days referred user must subscribe
 export const MAX_ORDER_QUANTITY = 20
