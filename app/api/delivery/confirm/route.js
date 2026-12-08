@@ -36,7 +36,7 @@ export async function POST(request) {
     const { user, error: authError, isAdmin } = await requireDelivery(request)
     if (authError) return authError
 
-    const { type, order_id, subscription_id, delivery_date, bottle_returned, not_delivered, photo_url, addon_id } = await request.json()
+    const { type, order_id, subscription_id, delivery_date, bottles_returned, not_delivered, photo_url, addon_id } = await request.json()
     const deliveredAt = new Date().toISOString()
     const deliveredBy = user.id
     const safePhotoUrl = validatePhotoUrl(photo_url)
@@ -220,7 +220,7 @@ export async function POST(request) {
 
       const { data: sub } = await supabaseAdmin
         .from('subscriptions')
-        .select('user_id, products(*), quantity, weekly_schedule, discount_percent, pending_delivery')
+        .select('user_id, products(*), quantity, weekly_schedule, discount_percent, pending_delivery, delivery_mode')
         .eq('id', subscription_id)
         .single()
 
@@ -236,11 +236,35 @@ export async function POST(request) {
       // cron ran today).
       const { data: existingDelivery } = await supabaseAdmin
         .from('subscription_deliveries')
-        .select('quantity')
+        .select('quantity, bottles_returned')
         .eq('subscription_id', subscription_id)
         .eq('delivery_date', delivery_date)
         .maybeSingle()
       const effectiveQty = existingDelivery?.quantity ?? getScheduledQuantity(sub, delivery_date)
+
+      // ── Bottle count (keep_bottle only) ─────────────────────────────────────
+      // Bottles with customer = before − returned today + delivered today.
+      // Skipped if this delivery already recorded a return count (a retried confirm),
+      // so a retry can't double-count. Callers that don't send a count (admin status
+      // dropdown) leave the bottle count unchanged.
+      const isKeepBottle = sub.delivery_mode === 'keep_bottle'
+      let bottleInfo = null
+      if (isKeepBottle && bottles_returned != null) {
+        const returnedNum = Number(bottles_returned)
+        if (!Number.isInteger(returnedNum) || returnedNum < 0 || returnedNum > 50) {
+          return NextResponse.json({ error: 'Select how many bottles were returned.' }, { status: 400 })
+        }
+        const { data: bottleProfile } = await supabaseAdmin
+          .from('profiles').select('unreturned_bottles').eq('id', sub.user_id).single()
+        const heldBefore = bottleProfile?.unreturned_bottles || 0
+        if (existingDelivery?.bottles_returned != null) {
+          bottleInfo = { returned: existingDelivery.bottles_returned, held: heldBefore }
+        } else {
+          const returned = Math.min(returnedNum, heldBefore)
+          // Saved to the profile only after the delivery row is written (below).
+          bottleInfo = { returned, held: heldBefore - returned + effectiveQty, needsSave: true }
+        }
+      }
 
       // ── Deduct wallet on delivery confirmation (atomic via DB function) ───────
       const dailyAmount = calcDailyAmount(sub.products.price, effectiveQty, sub.discount_percent || 0)
@@ -293,7 +317,8 @@ export async function POST(request) {
         delivered_by: deliveredBy,
         not_delivered: false,
         status: 'delivered',
-        bottle_returned: bottle_returned !== false,
+        bottle_returned: bottleInfo ? bottleInfo.returned >= effectiveQty : true,
+        ...(bottleInfo ? { bottles_returned: bottleInfo.returned } : {}),
         quantity: effectiveQty,
         quantity_source: 'confirmed',
         ...(safePhotoUrl ? { photo_url: safePhotoUrl } : {}),
@@ -303,6 +328,9 @@ export async function POST(request) {
         console.error('[DeliveryConfirm] upsert failed:', upsertError.message, upsertError.code)
       } else {
         console.log('[DeliveryConfirm] upsert SUCCESS sub:', subscription_id, 'date:', delivery_date)
+        if (bottleInfo?.needsSave) {
+          await supabaseAdmin.from('profiles').update({ unreturned_bottles: bottleInfo.held }).eq('id', sub.user_id)
+        }
       }
 
       // ── Send delivery WhatsApp confirmation — always, regardless of wallet state ─
@@ -313,7 +341,7 @@ export async function POST(request) {
         const dateLabel = new Date(delivery_date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
         const productLabel = sub.products?.size || 'Milk'
         if (deliveryProfile?.phone) {
-          await sendDeliveryConfirmed(deliveryProfile.phone, deliveryName, dateLabel, productLabel, newBalance)
+          await sendDeliveryConfirmed(deliveryProfile.phone, deliveryName, dateLabel, productLabel, newBalance, bottleInfo)
         }
       } catch (waErr) {
         console.error('[Delivery] WhatsApp send failed:', waErr?.message)
@@ -458,40 +486,6 @@ export async function POST(request) {
       // Clear pending_delivery flag
       await supabaseAdmin.from('subscriptions').update({ pending_delivery: false }).eq('id', subscription_id)
 
-      // ── Bottle return tracking ──────────────────────────────────────────────
-      if (bottle_returned === false) {
-        try {
-          const { data: profileData } = await supabaseAdmin
-            .from('profiles')
-            .select('full_name, phone, apartment_name, flat_number, area, unreturned_bottles')
-            .eq('id', sub.user_id).single()
-          const newCount = (profileData?.unreturned_bottles || 0) + 1
-          await supabaseAdmin.from('profiles').update({ unreturned_bottles: newCount }).eq('id', sub.user_id)
-
-          // Admin alert — WhatsApp + email
-          const bottleName = profileData?.full_name || sub.user_id
-          const bottleAddr = `${profileData?.apartment_name}, Flat ${profileData?.flat_number}, ${profileData?.area}`
-          await notifyAdmin(
-            `Bottle Not Returned – ${bottleName}`,
-            `⚠️ Bottle NOT returned by ${bottleName}\nAddress: ${bottleAddr}\nDate: ${delivery_date}\nTotal unreturned: ${newCount}`,
-          )
-
-          // Auto-pause subscription when 3+ bottles unreturned
-          if (newCount >= 3) {
-            await supabaseAdmin.from('subscriptions').update({ is_active: false }).eq('id', subscription_id)
-            if (profileData?.phone) {
-              await sendWhatsAppMessage(
-                profileData.phone,
-                `Your Sri Krishnaa Dairy delivery has been paused as we have not received ${newCount} bottles back. Please return the bottles to resume delivery. Contact us: 8105054473`
-              )
-            }
-            await notifyAdmin(
-              `Subscription Auto-Paused – ${bottleName}`,
-              `🚨 Subscription #${subscription_id} AUTO-PAUSED — ${bottleName} has ${newCount} unreturned bottles`,
-            )
-          }
-        } catch { /* non-blocking */ }
-      }
 
       // Schedule review request (non-blocking)
       try {

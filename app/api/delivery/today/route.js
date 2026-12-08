@@ -3,7 +3,7 @@ import { supabaseAdmin } from '../../../lib/db'
 import { requireDelivery } from '../../../lib/auth'
 import { getISTDate, getScheduledQuantity } from '../../../lib/pricing'
 
-const PROFILE_FIELDS = 'full_name, phone, apartment_name, flat_number, area, landmark, pincode'
+const PROFILE_FIELDS = 'full_name, phone, apartment_name, flat_number, area, landmark, pincode, unreturned_bottles'
 
 function isDeliveryDay(sub, today) {
   const freq = sub.delivery_frequency || 'daily'

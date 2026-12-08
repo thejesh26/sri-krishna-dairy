@@ -108,7 +108,7 @@ export default function DeliveryDashboard() {
   const [photoModal, setPhotoModal] = useState(null)
   const [photoFile, setPhotoFile] = useState(null)
   const [photoUploading, setPhotoUploading] = useState(false)
-  const [bottleReturnedModal, setBottleReturnedModal] = useState(true)
+  const [bottlesReturnedModal, setBottlesReturnedModal] = useState('')
   const [notDeliveredConfirm, setNotDeliveredConfirm] = useState(null)
 
   // Wallet request
@@ -323,7 +323,7 @@ export default function DeliveryDashboard() {
           type: 'subscription',
           subscription_id: photoModal.subId,
           delivery_date: today,
-          bottle_returned: bottleReturnedModal,
+          bottles_returned: photoModal.keepBottle ? Number(bottlesReturnedModal) : null,
           not_delivered: false,
           photo_url: photoUrl,
         }),
@@ -338,7 +338,7 @@ export default function DeliveryDashboard() {
       setStats(s => ({ ...s, pending: Math.max(0, s.pending - 1), delivered: s.delivered + 1 }))
       setPhotoModal(null)
       setPhotoFile(null)
-      setBottleReturnedModal(true)
+      setBottlesReturnedModal('')
       showSuccess('Delivery confirmed!')
     } catch { showError('Something went wrong.') }
     setPhotoUploading(false)
@@ -457,19 +457,27 @@ export default function DeliveryDashboard() {
               <input type="file" accept="image/*" capture="environment" className="hidden"
                 onChange={e => setPhotoFile(e.target.files?.[0] || null)} />
             </label>
-            <div className="flex items-center justify-between bg-[#fdfbf7] border border-[#e8e0d0] rounded-xl p-3 mb-4">
-              <span className="text-sm font-medium text-[#1c1c1c]">Bottle returned?</span>
-              <button onClick={() => setBottleReturnedModal(!bottleReturnedModal)}
-                className={`relative w-12 h-6 rounded-full transition-colors ${bottleReturnedModal ? 'bg-[#1a5c38]' : 'bg-gray-300'}`}>
-                <span className={`absolute top-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${bottleReturnedModal ? 'translate-x-6' : 'translate-x-0.5'}`} />
-              </button>
-            </div>
+            {photoModal.keepBottle && (
+              <div className="bg-[#fdfbf7] border border-[#e8e0d0] rounded-xl p-3 mb-4">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-sm font-medium text-[#1c1c1c]">Bottles returned</span>
+                  <select value={bottlesReturnedModal} onChange={e => setBottlesReturnedModal(e.target.value)}
+                    className="border border-[#e8e0d0] rounded-lg px-3 py-1.5 text-sm bg-white">
+                    <option value="" disabled>Select</option>
+                    {Array.from({ length: photoModal.bottlesHeld + 1 }, (_, n) => (
+                      <option key={n} value={n}>{n}</option>
+                    ))}
+                  </select>
+                </div>
+                <p className="text-xs text-gray-500 mt-1">Customer has {photoModal.bottlesHeld} bottle{photoModal.bottlesHeld === 1 ? '' : 's'}</p>
+              </div>
+            )}
             <div className="flex gap-2">
-              <button onClick={() => { setPhotoModal(null); setPhotoFile(null); setBottleReturnedModal(true) }}
+              <button onClick={() => { setPhotoModal(null); setPhotoFile(null); setBottlesReturnedModal('') }}
                 className="flex-1 border border-[#e8e0d0] text-gray-500 font-bold py-3 rounded-xl text-sm">
                 Cancel
               </button>
-              <button onClick={handlePhotoConfirm} disabled={photoUploading}
+              <button onClick={handlePhotoConfirm} disabled={photoUploading || (photoModal.keepBottle && bottlesReturnedModal === '')}
                 className="flex-1 text-white font-bold py-3 rounded-xl text-sm disabled:opacity-40 transition"
                 style={{background:'linear-gradient(135deg, #1a5c38, #2d7a50)'}}>
                 {photoUploading ? 'Confirming...' : 'Confirm Delivery'}
@@ -618,7 +626,7 @@ export default function DeliveryDashboard() {
                     ) : (
                       <div className="flex flex-col gap-1.5">
                         <button
-                          onClick={() => { setPhotoModal({ subId: sub.id, customerName: sub.profiles?.full_name || 'Customer' }); setBottleReturnedModal(true); setPhotoFile(null) }}
+                          onClick={() => { setPhotoModal({ subId: sub.id, customerName: sub.profiles?.full_name || 'Customer', keepBottle: sub.delivery_mode === 'keep_bottle', bottlesHeld: sub.profiles?.unreturned_bottles || 0 }); setBottlesReturnedModal(''); setPhotoFile(null) }}
                           className="bg-[#1a5c38] text-white text-[10px] font-bold px-2 py-1.5 rounded-lg hover:bg-[#14472c] transition w-full">
                           📷 Mark Delivered
                         </button>

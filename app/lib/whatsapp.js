@@ -116,7 +116,15 @@ function formatWalletBalance(balance) {
   return n < 0 ? `⚠️ -₹${Math.abs(n)} (please top up)` : `₹${n}`
 }
 
-async function sendDeliveryConfirmed(phone, name, date, product, balance) {
+async function sendDeliveryConfirmed(phone, name, date, product, balance, bottles) {
+  // bottles = { returned, held } for keep_bottle subscriptions. Uses the v3 template
+  // (with bottle counts) and falls back to v2 if v3 isn't approved in Meta yet.
+  if (bottles) {
+    const ok = await sendTemplate(phone, 'delivery_confirmed_v3', [
+      name, date, product, formatWalletBalance(balance), String(bottles.returned), String(bottles.held),
+    ])
+    if (ok) return true
+  }
   return sendTemplate(phone, 'delivery_confirmed_v2', [name, date, product, formatWalletBalance(balance)])
 }
 
