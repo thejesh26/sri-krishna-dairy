@@ -350,8 +350,10 @@ export async function POST(request) {
       if (deductedOk) {
 
           // Award loyalty points
+          // Streak, last delivery date and badges update on every delivery; points only
+          // when this delivery earns any (floor of ₹/100).
           const pointsEarned = Math.floor(dailyAmount / 100)
-          if (pointsEarned > 0) {
+          {
             const { data: profileData } = await supabaseAdmin
               .from('profiles')
               .select('loyalty_points, streak_count, last_delivery_date, badges, loyalty_points_expiry')
@@ -374,9 +376,9 @@ export async function POST(request) {
               if (newStreak >= 30 && !newBadges.includes('milk_lover')) newBadges.push('milk_lover')
               if (newStreak >= 90 && !newBadges.includes('health_champion')) newBadges.push('health_champion')
               if (newStreak >= 365 && !newBadges.includes('dairy_legend')) newBadges.push('dairy_legend')
-              // Set 6-month expiry if not already set
+              // Set 6-month expiry if not already set (only once points exist)
               let expiryDate = profileData.loyalty_points_expiry
-              if (!expiryDate) {
+              if (!expiryDate && newPoints > 0) {
                 const exp = new Date()
                 exp.setMonth(exp.getMonth() + 6)
                 expiryDate = exp.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
