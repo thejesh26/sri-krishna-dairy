@@ -440,7 +440,7 @@ export default function AdminDashboard() {
           !(sub.paused_dates || []).includes(today) &&
           isDeliveryDay(sub) &&
           getScheduledQuantity(sub, today) > 0
-        )
+        ).map(sub => ({ ...sub, quantity: getScheduledQuantity(sub, today) }))
       }
       setTodaySubscriptions(todaySubs)
       setTodaySnapshotMissing(snapshotMissingToday)

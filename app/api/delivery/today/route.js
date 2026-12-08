@@ -28,11 +28,15 @@ async function loadSubscriptionsLive(today) {
     .or(`end_date.is.null,end_date.gte.${today}`)
     .order('delivery_slot', { ascending: true })
 
-  return (allSubs || []).filter(sub =>
-    !(sub.paused_dates || []).includes(today) &&
-    isDeliveryDay(sub, today) &&
-    getScheduledQuantity(sub, today) > 0
-  )
+  return (allSubs || [])
+    .filter(sub =>
+      !(sub.paused_dates || []).includes(today) &&
+      isDeliveryDay(sub, today) &&
+      getScheduledQuantity(sub, today) > 0
+    )
+    // Show today's scheduled quantity, not the subscription's base quantity
+    // (matters for weekly_schedule subs, e.g. 1 on Wed but quantity column = 2).
+    .map(sub => ({ ...sub, quantity: getScheduledQuantity(sub, today) }))
 }
 
 /**
