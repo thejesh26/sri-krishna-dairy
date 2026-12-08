@@ -4,7 +4,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { supabase } from '../lib/supabase'
 import { useToast } from '../components/ToastContext'
 import Footer from '../components/Footer'
-import { TOWER_OPTIONS, extractFlatNo } from '../lib/address'
+import { getTowerOptions, extractFlatNo } from '../lib/address'
 import { TabBar, EmptyState, StatusBadge } from '../components/ui'
 
 function ProfileInner() {
@@ -114,6 +114,8 @@ function ProfileInner() {
     const { name, value } = e.target
     if (name === 'phone') {
       setForm({ ...form, phone: value.replace(/\D/g, '').slice(0, 10) })
+    } else if (name === 'apartment_choice') {
+      setForm({ ...form, apartment_choice: value, tower: '' })
     } else {
       setForm({ ...form, [name]: value })
     }
@@ -280,9 +282,9 @@ function ProfileInner() {
                     <select name="tower" value={form.tower} onChange={handleChange}
                       className="w-full border border-[#e8e0d0] rounded-lg px-4 py-3 text-sm focus:outline-none focus:border-[#1a5c38] bg-[#fdfbf7] text-[#1c1c1c]">
                       <option value="">-- No tower --</option>
-                      {TOWER_OPTIONS.map(t => (
-                        <option key={t} value={t}>Tower {t}</option>
-                      ))}
+                      {getTowerOptions(selectedApartment).map(t => (
+                      <option key={t.value} value={t.value}>{t.label}</option>
+                    ))}
                       <option value="Other">Other</option>
                     </select>
                   </div>

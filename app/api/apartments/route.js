@@ -6,7 +6,7 @@ export async function GET() {
   const supabase = createServerClient()
   const { data, error } = await supabase
     .from('apartments')
-    .select('id, name')
+    .select('id, name, towers')
     .eq('is_active', true)
     .order('name')
 

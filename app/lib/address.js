@@ -1,5 +1,20 @@
 export const TOWER_OPTIONS = ['1', '2', '3']
 
+// Tower choices for an apartment: its own list (apartments.towers) when set,
+// otherwise the generic numbered towers.
+export function getTowerOptions(apartment) {
+  if (apartment?.towers?.length) {
+    return apartment.towers.map(t => ({ value: t.code, label: `${t.name} (${t.code})` }))
+  }
+  return TOWER_OPTIONS.map(t => ({ value: t, label: `Tower ${t}` }))
+}
+
+// Short tower label for badges: numbered towers as "T1", lettered towers as-is ("G").
+export function towerShortLabel(tower) {
+  if (!tower) return ''
+  return /^\d+$/.test(tower) ? `T${tower}` : tower.toUpperCase()
+}
+
 // Legacy text-parser for profiles that predate the structured tower/flat_no columns.
 export function parseAddress(addressText) {
   if (!addressText) return { tower: null, flat: null }

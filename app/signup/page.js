@@ -3,7 +3,7 @@ import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '../lib/supabase'
 import Footer from '../components/Footer'
-import { TOWER_OPTIONS, extractFlatNo } from '../lib/address'
+import { getTowerOptions, extractFlatNo } from '../lib/address'
 
 export default function SignUp() {
   const router = useRouter()
@@ -54,6 +54,10 @@ export default function SignUp() {
     const { name, value } = e.target
     if (name === 'phone') {
       setForm({ ...form, phone: value.replace(/\D/g, '').slice(0, 10) })
+      return
+    }
+    if (name === 'apartment_choice') {
+      setForm({ ...form, apartment_choice: value, tower: '' })
       return
     }
     setForm({ ...form, [name]: value })
@@ -306,11 +310,11 @@ export default function SignUp() {
               {!isOtherAddress && (
                 <div className="mb-4">
                   <label htmlFor="tower" className="text-xs font-semibold text-[#1c1c1c] uppercase tracking-widest mb-1 block">Tower (Optional)</label>
-                  <select id="tower" name="tower" onChange={handleChange}
+                  <select id="tower" name="tower" value={form.tower} onChange={handleChange}
                     className="w-full border border-[#e8e0d0] rounded-lg px-4 py-3 text-sm focus:outline-none focus:border-[#1a5c38] bg-[#fdfbf7] text-[#1c1c1c]">
                     <option value="">-- No tower --</option>
-                    {TOWER_OPTIONS.map(t => (
-                      <option key={t} value={t}>Tower {t}</option>
+                    {getTowerOptions(selectedApartment).map(t => (
+                      <option key={t.value} value={t.value}>{t.label}</option>
                     ))}
                     <option value="Other">Other</option>
                   </select>
